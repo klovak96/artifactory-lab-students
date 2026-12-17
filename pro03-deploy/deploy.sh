@@ -1,26 +1,25 @@
 #!/usr/bin/env bash
-# deploy.sh — находит последнюю версию myapp и распаковывает в deploy/
 set -euo pipefail
 
-PASSWORD="____"   # ВПИШИТЕ пароль
-REPO="myapp-local"
-ART_URL="http://localhost:8081/artifactory"
+: "${ARTIFACTORY_PASSWORD:?Задайте ARTIFACTORY_PASSWORD}"
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+repo="${ARTIFACTORY_REPO:-myapp-local}"
+base="${ARTIFACTORY_URL:-http://localhost:28081/artifactory}"
+destination="${MYAPP_DEPLOY_DIR:-$script_dir/deploy}"
 
-versions=$(curl -fsS -u "admin:$PASSWORD" "$ART_URL/api/storage/$REPO/myapp/" \
-  | grep -o '"uri" : "/[^"]*"' \
-  | sed 's#"uri" : "/##; s#"##' \
-  | sort -V)
+latest=$(curl -fsS -u "admin:$ARTIFACTORY_PASSWORD" "$base/api/storage/$repo/myapp/" \
+  | jq -r '.children[] | select(.folder and (.uri | test("^/[0-9]+[.][0-9]+[.][0-9]+$"))) | .uri[1:]' \
+  | sort -V | tail -n 1)
+[[ -n "$latest" ]] || { echo "Версии myapp отсутствуют" >&2; exit 1; }
 
-# 1. ВПИШИТЕ: как взять последнюю строку списка:
-latest=$(echo "$versions" | ____)
-echo "Последняя версия: $latest"
-
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
 file="myapp-$latest.tar.gz"
-curl -fsS -u "admin:$PASSWORD" -o "/tmp/$file" \
-  "$ART_URL/$REPO/myapp/$latest/$file"
+curl -fsS -u "admin:$ARTIFACTORY_PASSWORD" -o "$work/$file" "$base/$repo/myapp/$latest/$file"
+tar -xzf "$work/$file" -C "$work" ./VERSION ./main.py
+actual=$(cat "$work/VERSION")
+[[ "$actual" == "$latest" ]] || { echo "Архив содержит версию $actual вместо $latest" >&2; exit 1; }
 
-rm -rf deploy && mkdir deploy
-# 2. ВПИШИТЕ команду распаковки /tmp/$file в каталог deploy:
-____
-
-echo "Развёрнута версия: $(cat deploy/VERSION)"
+mkdir -p "$destination"
+cp "$work/VERSION" "$work/main.py" "$destination/"
+printf 'Последняя версия: %s\nРазвёрнута версия: %s\n' "$latest" "$actual"

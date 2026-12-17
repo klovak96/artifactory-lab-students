@@ -1,4 +1,5 @@
 .DS_Store
 myapp/
+!/task06-build-app/myapp/
 deploy/
 *.tar.gz

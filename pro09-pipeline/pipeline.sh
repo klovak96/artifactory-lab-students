@@ -1,24 +1,26 @@
 #!/usr/bin/env bash
-# pipeline.sh — мини-CI/CD: публикация → деплой → проверка
-# Использование: ./pipeline.sh <версия>
 set -euo pipefail
 
-VERSION="${1:?Использование: ./pipeline.sh <версия>}"
+version="${1:?Использование: ./pipeline.sh <версия>}"
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+lab_dir="$(cd "$script_dir/.." && pwd)"
+export MYAPP_SOURCE="${MYAPP_SOURCE:-$lab_dir/task06-build-app/myapp}"
+export MYAPP_DEPLOY_DIR="${MYAPP_DEPLOY_DIR:-$lab_dir/pro03-deploy/deploy}"
 
-echo "=== Этап 1: публикация $VERSION ==="
-# 1. ВПИШИТЕ вызов скрипта публикации из pro02 с передачей версии:
-____
-
-echo "=== Этап 2: деплой ==="
-# 2. ВПИШИТЕ вызов скрипта деплоя из pro03:
-____
-
-echo "=== Этап 3: проверка ==="
-ACTUAL=$(cat ../pro03-deploy/deploy/VERSION)
-# 3. ВПИШИТЕ условие: развёрнутая версия должна равняться запрошенной:
-if ____; then
-  echo "OK: в продуктиве версия $ACTUAL"
-else
-  echo "ПРОВАЛ: просили $VERSION, а развернулась $ACTUAL" >&2
+printf 'Этап 1. Публикация %s\n' "$version"
+if [[ ! -f "$MYAPP_SOURCE/VERSION" ]] || [[ "$(cat "$MYAPP_SOURCE/VERSION")" != "$version" ]]; then
+  printf 'Исходники для версии %s не подготовлены. Проверьте файл VERSION.\n' "$version" >&2
   exit 1
 fi
+"$lab_dir/pro02-publish/publish.sh" "$version"
+
+echo 'Этап 2. Деплой'
+"$lab_dir/pro03-deploy/deploy.sh"
+
+echo 'Этап 3. Проверка'
+actual=$(cat "$MYAPP_DEPLOY_DIR/VERSION")
+if [[ "$actual" != "$version" ]]; then
+  printf 'Просили %s, развернулась %s\n' "$version" "$actual" >&2
+  exit 1
+fi
+printf 'OK: в продуктиве версия %s\n' "$actual"

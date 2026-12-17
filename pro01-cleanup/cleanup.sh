@@ -1,24 +1,19 @@
 #!/usr/bin/env bash
-# cleanup.sh — оставляет 2 последние версии myapp, остальные удаляет
 set -euo pipefail
 
-PASSWORD="____"   # ВПИШИТЕ пароль
-REPO="myapp-local"
-ART_URL="http://localhost:8081/artifactory"
-KEEP=2
+: "${ARTIFACTORY_PASSWORD:?Задайте ARTIFACTORY_PASSWORD}"
+repo="${ARTIFACTORY_REPO:-myapp-retention-local}"
+base="${ARTIFACTORY_URL:-http://localhost:28081/artifactory}"
+keep=2
 
-versions=$(curl -fsS -u "admin:$PASSWORD" "$ART_URL/api/storage/$REPO/myapp/" \
-  | grep -o '"uri" : "/[^"]*"' \
-  | sed 's#"uri" : "/##; s#"##' \
-  | sort -V)
+versions=$(curl -fsS -u "admin:$ARTIFACTORY_PASSWORD" "$base/api/storage/$repo/myapp/" \
+  | jq -r '.children[] | select(.folder and (.uri | test("^/[0-9]+[.][0-9]+[.][0-9]+$"))) | .uri[1:]' | sort -V)
+total=$(printf '%s\n' "$versions" | awk 'NF { n++ } END { print n+0 }')
+printf 'Найдено версий: %s, оставляем до %s последних\n' "$total" "$keep"
+(( total > keep )) || exit 0
 
-total=$(echo "$versions" | wc -l | tr -d ' ')
-echo "Найдено версий: $total, оставляем последние $KEEP"
-
-to_delete=$(echo "$versions" | head -n "$((total - KEEP))")
-
-for v in $to_delete; do
-  # ВПИШИТЕ HTTP-метод удаления:
-  curl -fsS -u "admin:$PASSWORD" -X ____ -o /dev/null "$ART_URL/$REPO/myapp/$v/"
-  echo "Удалено: $v"
-done
+to_delete=$(printf '%s\n' "$versions" | head -n "$((total - keep))")
+while IFS= read -r version; do
+  curl -fsS -u "admin:$ARTIFACTORY_PASSWORD" -X DELETE -o /dev/null "$base/$repo/myapp/$version/"
+  printf 'Удалено: %s\n' "$version"
+done <<< "$to_delete"

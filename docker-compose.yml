@@ -1,7 +1,9 @@
+name: artifactory-hw1
+
 services:
   postgres:
     image: postgres:16-alpine
-    container_name: artifactory-postgres
+    container_name: artifactory-hw1-postgres
     environment:
       POSTGRES_USER: artifactory
       POSTGRES_PASSWORD: password
@@ -17,7 +19,7 @@ services:
 
   artifactory:
     image: releases-docker.jfrog.io/jfrog/artifactory-oss:latest
-    container_name: artifactory
+    container_name: artifactory-hw1
     depends_on:
       postgres:
         condition: service_healthy
@@ -29,8 +31,8 @@ services:
       JF_SHARED_DATABASE_USERNAME: artifactory
       JF_SHARED_DATABASE_PASSWORD: password
     ports:
-      - "8081:8081"   # Artifactory API
-      - "8082:8082"   # веб-интерфейс (router)
+      - "127.0.0.1:28081:8081"   # Artifactory API
+      - "127.0.0.1:28082:8082"   # веб-интерфейс (router)
     volumes:
       - artifactory_data:/var/opt/jfrog/artifactory
     restart: unless-stopped
